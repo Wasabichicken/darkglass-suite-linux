@@ -1,6 +1,58 @@
 --- a/renderer.prod.js.pretty
 +++ b/renderer.prod.js.pretty
-@@ -150553,54 +150553,10 @@
+@@ -107508,7 +107508,50 @@
+                     (this.batch = t),
+                     Object.keys(i).forEach(function (e) {
+                       n[e] && n.ipcRenderer.on(e, n[e]);
+-                    });
++                    }),
++                    // Patched: surface the Linux-only device-open-permission error
++                    // (see main.js) as an in-app toast, since a native desktop
++                    // notification depends on a notification daemon being present,
++                    // which isn't guaranteed on every Linux desktop.
++                    n.ipcRenderer.on(
++                      "darkglass-suite-linux:device-open-error",
++                      function (e, r) {
++                        n.dispatch(
++                          fi({
++                            id: li(),
++                            createdAt: new Date().getTime(),
++                            message: { key: r.message },
++                            type: ci.ERROR,
++                            source: ui.USB,
++                            // Patched: this toast is the only indication the user
++                            // gets of this error (no OS-level notification is sent
++                            // for it) - keep it on screen instead of auto-dismissing
++                            // after 8s like other toasts (see V1t's
++                            // componentDidMount).
++                            persistent: true,
++                          }),
++                        );
++                      },
++                    ),
++                    // Patched: same reasoning as the device-open-permission toast
++                    // above, but for the serial (fios_serial_open/fios_file_send)
++                    // transfer-failure path, which previously only reported
++                    // through a native desktop Notification (see main.js).
++                    n.ipcRenderer.on(
++                      "darkglass-suite-linux:serial-transfer-error",
++                      function (e, r) {
++                        n.dispatch(
++                          fi({
++                            id: li(),
++                            createdAt: new Date().getTime(),
++                            message: { key: r.message },
++                            type: ci.ERROR,
++                            source: ui.USB,
++                            persistent: true,
++                          }),
++                        );
++                      },
++                    );
+                 },
+               },
+               {
+@@ -150554,54 +150597,10 @@
                            ],
                          })
                        : null,
@@ -59,3 +111,20 @@
                      (0, yU.jsx)("div", { style: { height: "1.5rem" } }),
                      (0, yU.jsx)(LX, { children: "CONFIG_SETTINGS.LANGUAGE" }),
                      (0, yU.jsx)("div", { style: { height: 12 } }),
+@@ -397254,9 +397253,13 @@
+                     this.animElementId,
+                   )),
+                     this.startAnimations(),
+-                    (this.timer = setTimeout(function () {
+-                      e.endAnimations(), clearTimeout(e.timer);
+-                    }, 8e3));
++                    // Patched: skip the auto-dismiss timer for toasts marked
++                    // persistent (currently only the Linux device-open-permission
++                    // error) - they stay up until the user dismisses them.
++                    this.props.item.persistent ||
++                      (this.timer = setTimeout(function () {
++                        e.endAnimations(), clearTimeout(e.timer);
++                      }, 8e3));
+                 },
+               },
+               {

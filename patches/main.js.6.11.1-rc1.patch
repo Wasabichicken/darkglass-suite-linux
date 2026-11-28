@@ -1,6 +1,114 @@
 --- a/main.js.pretty
 +++ b/main.js.pretty
-@@ -141271,9 +141271,7 @@
+@@ -131574,8 +131574,8 @@
+                                       (e.n = 6);
+                                     break;
+                                   case 5:
+-                                    (e.p = 5),
+-                                      e.v,
++                                    (e.p = 5), e.v;
++                                    try {
+                                       n.usbStacks.push({
+                                         metadata: {
+                                           customName: "",
+@@ -131587,6 +131587,34 @@
+                                         release: -1,
+                                         interface: t.interface,
+                                       });
++                                    } catch (c) {
++                                      // Patched: this fallback device-open retry can fail for the
++                                      // same reason the original open attempt did (most commonly
++                                      // insufficient permissions on the underlying Linux device
++                                      // node) - surface that instead of letting it escape as an
++                                      // unhandled rejection, as an in-app toast via IPC. node-hid's
++                                      // own error here never says *why* the open failed, so probe
++                                      // the same path with Node's fs module purely to get the real
++                                      // OS-level reason (EACCES, ENOENT, ...) in its message.
++                                      var m =
++                                        "Could not open " +
++                                        t.path +
++                                        ": " +
++                                        (c && c.message ? c.message : c);
++                                      try {
++                                        on.closeSync(on.openSync(t.path, "r+"));
++                                      } catch (f) {
++                                        m =
++                                          "Could not open " +
++                                          t.path +
++                                          ": " +
++                                          (f && f.message ? f.message : f);
++                                      }
++                                      n.webContents.send(
++                                        "darkglass-suite-linux:device-open-error",
++                                        { message: m },
++                                      );
++                                    }
+                                   case 6:
+                                     e.n = 7;
+                                     break;
+@@ -137401,35 +137429,34 @@
+                                     on.unlinkSync(l), (e.n = 16);
+                                     break;
+                                   case 15:
+-                                    throw (
+-                                      ((e.p = 15),
+-                                      (R = e.v),
+-                                      (w =
+-                                        (null == R ? void 0 : R.message) ||
+-                                        (null == R ||
+-                                        null === (_ = R.toString) ||
+-                                        void 0 === _
+-                                          ? void 0
+-                                          : _.call(R)) ||
+-                                        String(R)),
+-                                      new Jr.Notification({
+-                                        title: "Transfer file failed!",
+-                                        body: "".concat(
+-                                          w,
+-                                          "\nPlease restart the device.\n(Click to copy this message to clipboard)",
+-                                        ),
+-                                      })
+-                                        .on("click", function () {
+-                                          return Jr.clipboard.writeText(w);
+-                                        })
+-                                        .show(),
+-                                      Bo(
+-                                        "ANAGRAM_INSTALL_PLUGIN send file failed: ".concat(
+-                                          R,
+-                                        ),
++                                    (e.p = 15), (R = e.v);
++                                    w =
++                                      (null == R ? void 0 : R.message) ||
++                                      (null == R ||
++                                      null === (_ = R.toString) ||
++                                      void 0 === _
++                                        ? void 0
++                                        : _.call(R)) ||
++                                      String(R);
++                                    var transferErrorMessage = w;
++                                    try {
++                                      on.closeSync(on.openSync(c, "r+"));
++                                    } catch (osErr) {
++                                      transferErrorMessage =
++                                        osErr && osErr.message
++                                          ? osErr.message
++                                          : String(osErr);
++                                    }
++                                    n.webContents.send(
++                                      "darkglass-suite-linux:serial-transfer-error",
++                                      { message: transferErrorMessage },
++                                    );
++                                    Bo(
++                                      "ANAGRAM_INSTALL_PLUGIN send file failed: ".concat(
++                                        R,
+                                       ),
+-                                      new Error("Transfer file failed!"))
+                                     );
++                                    throw new Error("Transfer file failed!");
+                                   case 16:
+                                     if (
+                                       (Bo(
+@@ -141342,9 +141369,7 @@
                            for (;;)
                              switch (e.n) {
                                case 0:
