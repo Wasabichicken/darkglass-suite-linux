@@ -1,0 +1,130 @@
+--- a/renderer.prod.js.pretty
++++ b/renderer.prod.js.pretty
+@@ -107539,7 +107539,50 @@
+                     (this.batch = t),
+                     Object.keys(i).forEach(function (e) {
+                       n[e] && n.ipcRenderer.on(e, n[e]);
+-                    });
++                    }),
++                    // Patched: surface the Linux-only device-open-permission error
++                    // (see main.js) as an in-app toast, since a native desktop
++                    // notification depends on a notification daemon being present,
++                    // which isn't guaranteed on every Linux desktop.
++                    n.ipcRenderer.on(
++                      "darkglass-suite-linux:device-open-error",
++                      function (e, r) {
++                        n.dispatch(
++                          fi({
++                            id: li(),
++                            createdAt: new Date().getTime(),
++                            message: { key: r.message },
++                            type: ci.ERROR,
++                            source: ui.USB,
++                            // Patched: this toast is the only indication the user
++                            // gets of this error (no OS-level notification is sent
++                            // for it) - keep it on screen instead of auto-dismissing
++                            // after 8s like other toasts (see V1t's
++                            // componentDidMount).
++                            persistent: true,
++                          }),
++                        );
++                      },
++                    ),
++                    // Patched: same reasoning as the device-open-permission toast
++                    // above, but for the serial (fios_serial_open/fios_file_send)
++                    // transfer-failure path, which previously only reported
++                    // through a native desktop Notification (see main.js).
++                    n.ipcRenderer.on(
++                      "darkglass-suite-linux:serial-transfer-error",
++                      function (e, r) {
++                        n.dispatch(
++                          fi({
++                            id: li(),
++                            createdAt: new Date().getTime(),
++                            message: { key: r.message },
++                            type: ci.ERROR,
++                            source: ui.USB,
++                            persistent: true,
++                          }),
++                        );
++                      },
++                    );
+                 },
+               },
+               {
+@@ -150585,54 +150628,10 @@
+                           ],
+                         })
+                       : null,
+-                    (0, bU.jsx)(UX, { children: "CONFIG_SETTINGS.UPDATES" }),
+-                    (0, bU.jsx)("div", { style: { height: 12 } }),
+-                    (0, bU.jsxs)("div", {
+-                      style: {
+-                        alignItems: "center",
+-                        justifyContent: "space-between",
+-                      },
+-                      children: [
+-                        (0, bU.jsx)(WX, {
+-                          children: "CONFIG_SETTINGS.ALWAYS_CHECK_UPDATE",
+-                        }),
+-                        (0, bU.jsx)(mie, {
+-                          style: { width: 36, height: 20 },
+-                          onValueChange: ut,
+-                          value: re,
+-                        }),
+-                      ],
+-                    }),
+-                    Ie && ge && Ee
+-                      ? (0, bU.jsxs)(bU.Fragment, {
+-                          children: [
+-                            (0, bU.jsx)("div", { style: { height: 12 } }),
+-                            (0, bU.jsxs)("button", {
+-                              className: "button-active-opacity-25",
+-                              style: {
+-                                alignItems: "center",
+-                                justifyContent: "space-between",
+-                              },
+-                              onClick: mt,
+-                              children: [
+-                                (0, bU.jsx)(WX, {
+-                                  style: {
+-                                    color: K.TEXT_COLOR_BUTTON,
+-                                    textDecoration: "underline",
+-                                  },
+-                                  children: "New Suite update is available",
+-                                }),
+-                                (0, bU.jsx)(M_, {
+-                                  darkThemeIcon: Une,
+-                                  lightThemeIcon: Fne,
+-                                  style: { width: 20, height: 20 },
+-                                  fill: K.TEXT_COLOR_BUTTON,
+-                                }),
+-                              ],
+-                            }),
+-                          ],
+-                        })
+-                      : null,
++                    // Patched: the "Updates" section (auto-update toggle and
++                    // "New Suite update is available" banner) was removed here
++                    // for the Linux native build - Darkglass's own updater is
++                    // Windows-only and permanently disabled in main.js.
+                     (0, bU.jsx)("div", { style: { height: "1.5rem" } }),
+                     (0, bU.jsx)(UX, { children: "CONFIG_SETTINGS.LANGUAGE" }),
+                     (0, bU.jsx)("div", { style: { height: 12 } }),
+@@ -397372,9 +397371,13 @@
+                     this.animElementId,
+                   )),
+                     this.startAnimations(),
+-                    (this.timer = setTimeout(function () {
+-                      e.endAnimations(), clearTimeout(e.timer);
+-                    }, 8e3));
++                    // Patched: skip the auto-dismiss timer for toasts marked
++                    // persistent (currently only the Linux device-open-permission
++                    // error) - they stay up until the user dismisses them.
++                    this.props.item.persistent ||
++                      (this.timer = setTimeout(function () {
++                        e.endAnimations(), clearTimeout(e.timer);
++                      }, 8e3));
+                 },
+               },
+               {
