@@ -105,20 +105,19 @@ VERSION="$(echo "$FILENAME" | sed -E 's/^Darkglass Suite-(.+)-x64\.exe$/\1/')"
 echo "    version: $VERSION (installer: $FILENAME)"
 
 ELECTRON_VERSION="$(electron_version_for "$VERSION")"
-PATCH_MAIN="$PATCHES_DIR/main.js.$VERSION.patch"
-PATCH_RENDERER="$PATCHES_DIR/renderer.prod.js.$VERSION.patch"
-PATCH_FIOS="$PATCHES_DIR/libfios-serial.c.$VERSION.patch"
+VERSION_DIR="$PATCHES_DIR/$VERSION"
+PATCH_MAIN="$VERSION_DIR/main.js.patch"
+PATCH_RENDERER="$VERSION_DIR/renderer.prod.js.patch"
+PATCH_FIOS="$VERSION_DIR/libfios-serial.c.patch"
 
 if [ -z "$ELECTRON_VERSION" ] || [ ! -f "$PATCH_MAIN" ] || [ ! -f "$PATCH_RENDERER" ] || [ ! -f "$PATCH_FIOS" ]; then
   echo "error: Darkglass Suite $VERSION has not been validated against this script." >&2
   echo "       Refusing to proceed automatically - patches are hand-verified per" >&2
   echo "       version and may not apply cleanly (or could silently misapply) against" >&2
   echo "       an untested release. Versions currently supported:" >&2
-  for f in "$PATCHES_DIR"/main.js.*.patch; do
-    [ -f "$f" ] || continue
-    v="${f#"$PATCHES_DIR"/main.js.}"
-    v="${v%.patch}"
-    echo "         $v" >&2
+  for d in "$PATCHES_DIR"/*/; do
+    [ -f "$d/main.js.patch" ] || continue
+    echo "         $(basename "$d")" >&2
   done
   echo "       See README.md for how to add support for a new version." >&2
   exit 1
