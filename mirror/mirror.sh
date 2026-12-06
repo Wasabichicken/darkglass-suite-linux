@@ -20,7 +20,11 @@ for id in "${SOFTWARE_IDS[@]}"; do
   URL="https://api-v2.darkglass.com/product/software/download/latest?softwareId=$id"
 
   HEADERS="$(curl -sI -L "$URL")"
-  FILENAME="$(echo "$HEADERS" | grep -i '^content-disposition:' | sed -E 's/.*filename="([^"]+)".*/\1/' | tr -d '\r')"
+  FILENAME_RAW="$(echo "$HEADERS" | grep -i '^content-disposition:' | sed -E 's/.*filename="([^"]+)".*/\1/' | tr -d '\r')"
+  # Darkglass's API started sending this filename percent-encoded (e.g.
+  # "Darkglass%20Suite-...") instead of with a literal space - decode it so
+  # archived installers keep the same naming convention build.sh expects.
+  FILENAME="$(printf '%b' "${FILENAME_RAW//%/\\x}")"
 
   if [ -z "$FILENAME" ]; then
     log "error: could not determine installer filename for softwareId=$id - endpoint may have changed"
