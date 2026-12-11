@@ -1,0 +1,129 @@
+--- a/main.js.pretty
++++ b/main.js.pretty
+@@ -42870,8 +42870,8 @@
+                                       (e.n = 7);
+                                     break;
+                                   case 6:
+-                                    (e.p = 6),
+-                                      e.v,
++                                    (e.p = 6), e.v;
++                                    try {
+                                       n.usbStacks.push({
+                                         metadata: {
+                                           customName: "",
+@@ -42883,6 +42883,34 @@
+                                         release: -1,
+                                         interface: t.interface,
+                                       });
++                                    } catch (c) {
++                                      // Patched: this fallback device-open retry can fail for the
++                                      // same reason the original open attempt did (most commonly
++                                      // insufficient permissions on the underlying Linux device
++                                      // node) - surface that instead of letting it escape as an
++                                      // unhandled rejection, as an in-app toast via IPC. node-hid's
++                                      // own error here never says *why* the open failed, so probe
++                                      // the same path with Node's fs module purely to get the real
++                                      // OS-level reason (EACCES, ENOENT, ...) in its message.
++                                      var m =
++                                        "Could not open " +
++                                        t.path +
++                                        ": " +
++                                        (c && c.message ? c.message : c);
++                                      try {
++                                        fn.closeSync(fn.openSync(t.path, "r+"));
++                                      } catch (f) {
++                                        m =
++                                          "Could not open " +
++                                          t.path +
++                                          ": " +
++                                          (f && f.message ? f.message : f);
++                                      }
++                                      n.webContents.send(
++                                        "darkglass-suite-linux:device-open-error",
++                                        { message: m },
++                                      );
++                                    }
+                                   case 7:
+                                     e.n = 8;
+                                     break;
+@@ -48861,35 +48889,42 @@
+                                     fn.unlinkSync(l), (e.n = 16);
+                                     break;
+                                   case 15:
+-                                    throw (
+-                                      ((e.p = 15),
+-                                      (x = e.v),
+-                                      (w =
+-                                        (null == x ? void 0 : x.message) ||
+-                                        (null == x ||
+-                                        null === (_ = x.toString) ||
+-                                        void 0 === _
+-                                          ? void 0
+-                                          : _.call(x)) ||
+-                                        String(x)),
+-                                      new rn.Notification({
+-                                        title: "Transfer file failed!",
+-                                        body: "".concat(
+-                                          w,
+-                                          "\nPlease restart the device.\n(Click to copy this message to clipboard)",
+-                                        ),
+-                                      })
+-                                        .on("click", function () {
+-                                          return rn.clipboard.writeText(w);
+-                                        })
+-                                        .show(),
+-                                      Xo(
+-                                        "ANAGRAM_INSTALL_PLUGIN send file failed: ".concat(
+-                                          x,
+-                                        ),
++                                    (e.p = 15), (x = e.v);
++                                    w =
++                                      (null == x ? void 0 : x.message) ||
++                                      (null == x ||
++                                      null === (_ = x.toString) ||
++                                      void 0 === _
++                                        ? void 0
++                                        : _.call(x)) ||
++                                      String(x);
++                                    // Patched: the native "Transfer file failed!" Notification is
++                                    // replaced with an in-app toast via IPC, for the same reason as
++                                    // the device-open-permission one elsewhere in this file - no
++                                    // notification daemon is guaranteed to be running. The caught
++                                    // error (x) never says *why* fios_serial_open()/fios_file_send()
++                                    // failed, so probe the same serial path with Node's fs module
++                                    // purely to surface the real OS-level reason (EACCES, ENOENT,
++                                    // ...) in the message when possible.
++                                    var transferErrorMessage = w;
++                                    try {
++                                      fn.closeSync(fn.openSync(c, "r+"));
++                                    } catch (osErr) {
++                                      transferErrorMessage =
++                                        osErr && osErr.message
++                                          ? osErr.message
++                                          : String(osErr);
++                                    }
++                                    n.webContents.send(
++                                      "darkglass-suite-linux:serial-transfer-error",
++                                      { message: transferErrorMessage },
++                                    );
++                                    Xo(
++                                      "ANAGRAM_INSTALL_PLUGIN send file failed: ".concat(
++                                        x,
+                                       ),
+-                                      new Error("Transfer file failed!"))
+                                     );
++                                    throw new Error("Transfer file failed!");
+                                   case 16:
+                                     if (
+                                       (Xo(
+@@ -53065,9 +53100,7 @@
+                           for (;;)
+                             switch (e.n) {
+                               case 0:
+-                                try {
+-                                  Go || Nc.autoUpdater.checkForUpdates();
+-                                } catch (e) {}
++                              // Patched: never invoke Darkglass's Windows-only auto-updater on Linux.
+                               case 1:
+                                 return e.a(2);
+                             }
