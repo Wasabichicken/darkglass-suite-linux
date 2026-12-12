@@ -127,3 +127,139 @@
                                case 1:
                                  return e.a(2);
                              }
+@@ -54587,6 +54620,22 @@
+             rn.Menu.setApplicationMenu(a);
+           },
+           Du = "darkglasssuitedesktop";
++        // Patched: register our deep-link scheme as privileged (required
++        // before "ready" for navigation to it, not just fetch()). Tone3000's
++        // OAuth redirect needs this to resolve here instead of going to the
++        // OS - which works on Windows/macOS (installer-registered) but not
++        // Linux (no installer step). Handler itself is set up below.
++        rn.protocol.registerSchemesAsPrivileged([
++          {
++            scheme: Du,
++            privileges: {
++              standard: true,
++              secure: true,
++              supportFetchAPI: true,
++              corsEnabled: true,
++            },
++          },
++        ]);
+         function Iu(e, t) {
+           var r = e.getBounds(),
+             n = t.getBounds();
+@@ -54682,6 +54731,19 @@
+                             (t = null), null != s && s.onClose && s.onClose();
+                           }),
+                           t.webContents.setWindowOpenHandler(function (e) {
++                            // Patched: window.open() to our deep-link scheme
++                            // fires before any request is made, bypassing the
++                            // protocol.handle hook below - check for it here
++                            // instead of handing it to shell.openExternal,
++                            // which has nothing to open it with on Linux.
++                            if (e.url.startsWith(Du + "://")) {
++                              null == ku ||
++                                ku.webContents.send(jr, { url: e.url });
++                              try {
++                                t.close();
++                              } catch (closeErr) {}
++                              return { action: "deny" };
++                            }
+                             return (
+                               rn.shell.openExternal(e.url), { action: "deny" }
+                             );
+@@ -55078,7 +55140,12 @@
+                               y && y.stop());
+                           }),
+                           ku.webContents.on("new-window", function (e, t) {
+-                            e.preventDefault(), rn.shell.openExternal(t);
++                            e.preventDefault(),
++                              // Patched: same as the popup's
++                              // setWindowOpenHandler above, for consistency.
++                              t.startsWith(Du + "://")
++                                ? ku.webContents.send(jr, { url: t })
++                                : rn.shell.openExternal(t);
+                           }),
+                           ku.on("move", function () {
+                             var e;
+@@ -55212,31 +55279,54 @@
+             return e.apply(this, arguments);
+           };
+         })();
+-        rn.app.whenReady().then(
+-          Ou(
+-            gu().m(function e() {
+-              return gu().w(function (e) {
+-                for (;;)
+-                  switch (e.n) {
+-                    case 0:
+-                      return Xo("deep link when ready: " + Au), (e.n = 1), ju();
+-                    case 1:
+-                      Ru(function (e) {
+-                        Xo(
+-                          "deep link Cold start (windows & Linux): " + Au || 0,
+-                        ),
+-                          Au &&
+-                            (e.webContents.send(jr, { url: Au }),
+-                            null == e || e.focus(),
+-                            (Au = ""));
+-                      });
+-                    case 2:
+-                      return e.a(2);
+-                  }
+-              }, e);
+-            }),
++        // Patched: registers the deep-link handler per webContents session
++        // (did-attach-webview covers Tone3000's hidden <webview>, which
++        // web-contents-created alone misses). 204 keeps the page as-is;
++        // forwarding the URL via DEEP_LINK_RECEIVED is the actual point.
++        rn.app.on("web-contents-created", function (e, contents) {
++          var registerDeepLinkProtocol = function (targetContents) {
++            try {
++              targetContents.session.protocol.handle(Du, function (request) {
++                return (
++                  null == ku || ku.webContents.send(jr, { url: request.url }),
++                  new Response(null, { status: 204 })
++                );
++              });
++            } catch (err) {}
++          };
++          registerDeepLinkProtocol(contents),
++            contents.on("did-attach-webview", function (ev, webContents) {
++              registerDeepLinkProtocol(webContents);
++            });
++        }),
++          rn.app.whenReady().then(
++            Ou(
++              gu().m(function e() {
++                return gu().w(function (e) {
++                  for (;;)
++                    switch (e.n) {
++                      case 0:
++                        return (
++                          Xo("deep link when ready: " + Au), (e.n = 1), ju()
++                        );
++                      case 1:
++                        Ru(function (e) {
++                          Xo(
++                            "deep link Cold start (windows & Linux): " + Au ||
++                              0,
++                          ),
++                            Au &&
++                              (e.webContents.send(jr, { url: Au }),
++                              null == e || e.focus(),
++                              (Au = ""));
++                        });
++                      case 2:
++                        return e.a(2);
++                    }
++                }, e);
++              }),
++            ),
+           ),
+-        ),
+           rn.app.on("activate", function () {
+             Tu && null !== ku && ku.show();
+           }),
