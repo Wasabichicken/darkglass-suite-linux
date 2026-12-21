@@ -52,7 +52,7 @@ TYPE2_RUNTIME="$TOOLS_DIR/type2-runtime-$TYPE2_RUNTIME_VERSION-x86_64"
 
 electron_version_for() {
   case "$1" in
-    6.8.0-rc10|6.8.1-rc1|6.8.2-rc4|6.8.3-rc3|6.8.4-rc1|6.8.6-rc1|6.8.7-rc2|6.9.1-rc1|6.9.2-rc1|6.10.0-rc2|6.11.0-rc3|6.11.1-rc1|6.11.3-rc1|6.11.4-rc1|6.13.3-rc2|6.14.3-rc1|6.14.4-rc4) echo "35.7.5" ;;
+    6.8.0-rc10|6.8.1-rc1|6.8.2-rc4|6.8.3-rc3|6.8.4-rc1|6.8.6-rc1|6.8.7-rc2|6.9.1-rc1|6.9.2-rc1|6.10.0-rc2|6.11.0-rc3|6.11.1-rc1|6.11.3-rc1|6.11.4-rc1|6.13.3-rc2|6.14.3-rc1|6.14.4-rc4|6.15.2-rc1) echo "35.7.5" ;;
     *) echo "" ;;
   esac
 }
@@ -61,7 +61,7 @@ electron_version_for() {
 # electron_version_for() and patches/ whenever support for a new Darkglass
 # Suite version is added. Used to fetch that exact file from the mirror
 # (see MIRROR_URL below) without needing to ask it what it has.
-LATEST_VERSION="6.14.4-rc4"
+LATEST_VERSION="6.15.2-rc1"
 
 for cmd in curl 7z npx node gcc dos2unix; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "error: required command '$cmd' not found" >&2; exit 1; }
@@ -199,6 +199,31 @@ FIOS_NODE="$WORK/app/node_modules/fios/build/Release/fios.node"
 if ! file "$FIOS_NODE" | grep -q "ELF"; then
   echo "error: fios.node did not build as a Linux ELF binary" >&2
   exit 1
+fi
+
+# usb's native binding ships as a per-platform optional dependency
+# (@node-usb/usb-<platform>) as of its node-usb-rs rewrite, instead of
+# bundling every platform's binary together the way node-hid and serialport
+# still do - and since Darkglass only builds on Windows, only the Windows one
+# is ever present here. Detect this by actually trying to load it (NAPI's
+# ABI is the same under plain node as under Electron) and fetch the missing
+# Linux binding from npm, at whatever version actually shipped, if needed.
+if [ -f "$WORK/app/node_modules/usb/package.json" ] && \
+   ! ( cd "$WORK/app" && node -e "require('usb')" ) >/dev/null 2>&1; then
+  USB_VERSION="$(node -p "require('$WORK/app/node_modules/usb/package.json').version")"
+  echo "==> usb@$USB_VERSION is missing its Linux native binding - fetching @node-usb/usb-linux-x64-gnu ..."
+  # A plain `npm install` here would try to reconcile $WORK/app's whole
+  # dependency tree (it has its own package.json) - that drags node-hid and
+  # friends into an unwanted node-gyp rebuild. Fetch just the one tarball
+  # instead, following npm's registry URL convention for scoped packages.
+  USB_BINDING_DIR="$WORK/app/node_modules/@node-usb/usb-linux-x64-gnu"
+  mkdir -p "$USB_BINDING_DIR"
+  curl -fsSL "https://registry.npmjs.org/@node-usb/usb-linux-x64-gnu/-/usb-linux-x64-gnu-$USB_VERSION.tgz" \
+    | tar xz -C "$USB_BINDING_DIR" --strip-components=1
+  ( cd "$WORK/app" && node -e "require('usb')" ) || {
+    echo "error: usb still fails to load after fetching @node-usb/usb-linux-x64-gnu@$USB_VERSION" >&2
+    exit 1
+  }
 fi
 
 # Step 7: assemble an AppDir
