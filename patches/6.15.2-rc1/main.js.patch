@@ -1,6 +1,37 @@
 --- a/main.js.pretty
 +++ b/main.js.pretty
-@@ -43568,8 +43568,8 @@
+@@ -6967,6 +6967,30 @@
+           pn = r(71746),
+           mn = r.n(pn);
+         const fn = require("usb");
++        // Patched: usb's node-usb-rs rewrite replaced the old EventEmitter-
++        // based hotplug API (fn.usb.on/.removeListener("attach"/"detach",
++        // ...)) with a WebUSB-style one (addEventListener/removeEventListener,
++        // "connect"/"disconnect") - Darkglass's own call sites below were
++        // never updated to match, so without this shim they throw as soon as
++        // the main window loads (Hu.prototype.init, Hu.prototype.stop). Both
++        // existing callbacks already ignore their event argument (they
++        // re-scan via node-hid instead), so a bare name-translating wrapper
++        // is enough - no event-payload shape to match.
++        if (
++          "function" != typeof fn.usb.on &&
++          "function" == typeof fn.usb.addEventListener
++        ) {
++          const usbEventNames = { attach: "connect", detach: "disconnect" };
++          fn.usb.on = function (name, listener) {
++            return this.addEventListener(usbEventNames[name] || name, listener);
++          };
++          fn.usb.removeListener = function (name, listener) {
++            return this.removeEventListener(
++              usbEventNames[name] || name,
++              listener,
++            );
++          };
++        }
+         var hn = r(72505),
+           bn = r.n(hn),
+           yn = r(79896),
+@@ -43568,8 +43592,8 @@
                                        (e.n = 7);
                                      break;
                                    case 6:
@@ -11,7 +42,7 @@
                                        n.usbStacks.push({
                                          metadata: {
                                            customName: "",
-@@ -43581,6 +43581,34 @@
+@@ -43581,6 +43605,34 @@
                                          release: -1,
                                          interface: t.interface,
                                        });
@@ -46,7 +77,7 @@
                                    case 7:
                                      e.n = 8;
                                      break;
-@@ -49559,35 +49587,42 @@
+@@ -49559,35 +49611,42 @@
                                      yn.unlinkSync(l), (e.n = 16);
                                      break;
                                    case 15:
@@ -116,7 +147,7 @@
                                    case 16:
                                      if (
                                        (to(
-@@ -53812,9 +53847,7 @@
+@@ -53812,9 +53871,7 @@
                            for (;;)
                              switch (e.n) {
                                case 0:
@@ -127,7 +158,7 @@
                                case 1:
                                  return e.a(2);
                              }
-@@ -55088,6 +55121,18 @@
+@@ -55088,6 +55145,18 @@
                        t.call(a);
                  }),
                  p.webContents.setWindowOpenHandler(function (e) {
@@ -146,7 +177,7 @@
                    return sn.shell.openExternal(e.url), { action: "deny" };
                  }),
                  p
-@@ -55646,6 +55691,22 @@
+@@ -55646,6 +55715,22 @@
              sn.Menu.setApplicationMenu(o);
            },
            xc = "darkglasssuitedesktop";
@@ -169,7 +200,7 @@
          process.defaultApp
            ? process.argv.length >= 2 &&
              sn.app.setAsDefaultProtocolClient(xc, process.execPath, [
-@@ -55782,7 +55843,12 @@
+@@ -55782,7 +55867,12 @@
                                y && y.stop());
                          }),
                          Ec.webContents.on("new-window", function (e, t) {
@@ -183,7 +214,7 @@
                          }),
                          Ec.on("move", function () {
                            var e;
-@@ -55912,32 +55978,55 @@
+@@ -55912,32 +56002,55 @@
              return e.apply(this, arguments);
            };
          })();
