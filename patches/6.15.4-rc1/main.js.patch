@@ -1,0 +1,266 @@
+--- a/main.js.pretty
++++ b/main.js.pretty
+@@ -43570,8 +43570,8 @@
+                                       (e.n = 7);
+                                     break;
+                                   case 6:
+-                                    (e.p = 6),
+-                                      e.v,
++                                    (e.p = 6), e.v;
++                                    try {
+                                       n.usbStacks.push({
+                                         metadata: {
+                                           customName: "",
+@@ -43583,6 +43583,34 @@
+                                         release: -1,
+                                         interface: t.interface,
+                                       });
++                                    } catch (c) {
++                                      // Patched: this fallback device-open retry can fail for the
++                                      // same reason the original open attempt did (most commonly
++                                      // insufficient permissions on the underlying Linux device
++                                      // node) - surface that instead of letting it escape as an
++                                      // unhandled rejection, as an in-app toast via IPC. node-hid's
++                                      // own error here never says *why* the open failed, so probe
++                                      // the same path with Node's fs module purely to get the real
++                                      // OS-level reason (EACCES, ENOENT, ...) in its message.
++                                      var m =
++                                        "Could not open " +
++                                        t.path +
++                                        ": " +
++                                        (c && c.message ? c.message : c);
++                                      try {
++                                        _n.closeSync(_n.openSync(t.path, "r+"));
++                                      } catch (f) {
++                                        m =
++                                          "Could not open " +
++                                          t.path +
++                                          ": " +
++                                          (f && f.message ? f.message : f);
++                                      }
++                                      n.webContents.send(
++                                        "darkglass-suite-linux:device-open-error",
++                                        { message: m },
++                                      );
++                                    }
+                                   case 7:
+                                     e.n = 8;
+                                     break;
+@@ -49561,35 +49589,42 @@
+                                     _n.unlinkSync(l), (e.n = 16);
+                                     break;
+                                   case 15:
+-                                    throw (
+-                                      ((e.p = 15),
+-                                      (j = e.v),
+-                                      (w =
+-                                        (null == j ? void 0 : j.message) ||
+-                                        (null == j ||
+-                                        null === (g = j.toString) ||
+-                                        void 0 === g
+-                                          ? void 0
+-                                          : g.call(j)) ||
+-                                        String(j)),
+-                                      new ln.Notification({
+-                                        title: "Transfer file failed!",
+-                                        body: "".concat(
+-                                          w,
+-                                          "\nPlease restart the device.\n(Click to copy this message to clipboard)",
+-                                        ),
+-                                      })
+-                                        .on("click", function () {
+-                                          return ln.clipboard.writeText(w);
+-                                        })
+-                                        .show(),
+-                                      ro(
+-                                        "ANAGRAM_INSTALL_PLUGIN send file failed: ".concat(
+-                                          j,
+-                                        ),
++                                    (e.p = 15), (j = e.v);
++                                    w =
++                                      (null == j ? void 0 : j.message) ||
++                                      (null == j ||
++                                      null === (g = j.toString) ||
++                                      void 0 === g
++                                        ? void 0
++                                        : g.call(j)) ||
++                                      String(j);
++                                    // Patched: the native "Transfer file failed!" Notification is
++                                    // replaced with an in-app toast via IPC, for the same reason as
++                                    // the device-open-permission one elsewhere in this file - no
++                                    // notification daemon is guaranteed to be running. The caught
++                                    // error (j) never says *why* fios_serial_open()/fios_file_send()
++                                    // failed, so probe the same serial path with Node's fs module
++                                    // purely to surface the real OS-level reason (EACCES, ENOENT,
++                                    // ...) in the message when possible.
++                                    var transferErrorMessage = w;
++                                    try {
++                                      _n.closeSync(_n.openSync(l, "r+"));
++                                    } catch (osErr) {
++                                      transferErrorMessage =
++                                        osErr && osErr.message
++                                          ? osErr.message
++                                          : String(osErr);
++                                    }
++                                    n.webContents.send(
++                                      "darkglass-suite-linux:serial-transfer-error",
++                                      { message: transferErrorMessage },
++                                    );
++                                    ro(
++                                      "ANAGRAM_INSTALL_PLUGIN send file failed: ".concat(
++                                        j,
+                                       ),
+-                                      new Error("Transfer file failed!"))
+                                     );
++                                    throw new Error("Transfer file failed!");
+                                   case 16:
+                                     if (
+                                       (ro(
+@@ -53814,9 +53849,7 @@
+                           for (;;)
+                             switch (e.n) {
+                               case 0:
+-                                try {
+-                                  za || qu.autoUpdater.checkForUpdates();
+-                                } catch (e) {}
++                              // Patched: never invoke Darkglass's Windows-only auto-updater on Linux.
+                               case 1:
+                                 return e.a(2);
+                             }
+@@ -55090,6 +55123,18 @@
+                       t.call(a);
+                 }),
+                 p.webContents.setWindowOpenHandler(function (e) {
++                  // Patched: window.open() to our deep-link scheme
++                  // fires before any request is made, bypassing the
++                  // protocol.handle hook below - check for it here
++                  // instead of handing it to shell.openExternal,
++                  // which has nothing to open it with on Linux.
++                  if (e.url.startsWith(Cc + "://")) {
++                    null == Tc || Tc.webContents.send(Ir, { url: e.url });
++                    try {
++                      p.close();
++                    } catch (closeErr) {}
++                    return { action: "deny" };
++                  }
+                   return ln.shell.openExternal(e.url), { action: "deny" };
+                 }),
+                 p
+@@ -55708,6 +55753,22 @@
+             ln.Menu.setApplicationMenu(o);
+           },
+           Cc = "darkglasssuitedesktop";
++        // Patched: register our deep-link scheme as privileged (required
++        // before "ready" for navigation to it, not just fetch()). Tone3000's
++        // OAuth redirect needs this to resolve here instead of going to the
++        // OS - which works on Windows/macOS (installer-registered) but not
++        // Linux (no installer step). Handler itself is set up below.
++        ln.protocol.registerSchemesAsPrivileged([
++          {
++            scheme: Cc,
++            privileges: {
++              standard: true,
++              secure: true,
++              supportFetchAPI: true,
++              corsEnabled: true,
++            },
++          },
++        ]);
+         process.defaultApp
+           ? process.argv.length >= 2 &&
+             ln.app.setAsDefaultProtocolClient(Cc, process.execPath, [
+@@ -55844,7 +55905,12 @@
+                               y && y.stop());
+                         }),
+                         Tc.webContents.on("new-window", function (e, t) {
+-                          e.preventDefault(), ln.shell.openExternal(t);
++                          e.preventDefault(),
++                            // Patched: same as the popup's
++                            // setWindowOpenHandler above, for consistency.
++                            t.startsWith(Cc + "://")
++                              ? Tc.webContents.send(Ir, { url: t })
++                              : ln.shell.openExternal(t);
+                         }),
+                         Tc.on("move", function () {
+                           var e;
+@@ -55974,32 +56040,55 @@
+             return e.apply(this, arguments);
+           };
+         })();
+-        ln.app.whenReady().then(
+-          Ec(
+-            Pc().m(function e() {
+-              return Pc().w(function (e) {
+-                for (;;)
+-                  switch (e.n) {
+-                    case 0:
+-                      return ro("deep link when ready: " + Ac), (e.n = 1), Rc();
+-                    case 1:
+-                      Ic(function (e) {
+-                        ro(
+-                          "deep link Cold start (windows & Linux): " + Ac || 0,
+-                        ),
+-                          Ac &&
+-                            (e.webContents.send(Ir, { url: Ac }),
+-                            Ac.startsWith(Oa),
+-                            null == e || e.focus(),
+-                            (Ac = ""));
+-                      });
+-                    case 2:
+-                      return e.a(2);
+-                  }
+-              }, e);
+-            }),
++        // Patched: registers the deep-link handler per webContents session
++        // (did-attach-webview covers Tone3000's hidden <webview>, which
++        // web-contents-created alone misses). 204 keeps the page as-is;
++        // forwarding the URL via DEEP_LINK_RECEIVED is the actual point.
++        ln.app.on("web-contents-created", function (e, contents) {
++          var registerDeepLinkProtocol = function (targetContents) {
++            try {
++              targetContents.session.protocol.handle(Cc, function (request) {
++                return (
++                  null == Tc || Tc.webContents.send(Ir, { url: request.url }),
++                  new Response(null, { status: 204 })
++                );
++              });
++            } catch (err) {}
++          };
++          registerDeepLinkProtocol(contents),
++            contents.on("did-attach-webview", function (ev, webContents) {
++              registerDeepLinkProtocol(webContents);
++            });
++        }),
++          ln.app.whenReady().then(
++            Ec(
++              Pc().m(function e() {
++                return Pc().w(function (e) {
++                  for (;;)
++                    switch (e.n) {
++                      case 0:
++                        return (
++                          ro("deep link when ready: " + Ac), (e.n = 1), Rc()
++                        );
++                      case 1:
++                        Ic(function (e) {
++                          ro(
++                            "deep link Cold start (windows & Linux): " + Ac ||
++                              0,
++                          ),
++                            Ac &&
++                              (e.webContents.send(Ir, { url: Ac }),
++                              Ac.startsWith(Oa),
++                              null == e || e.focus(),
++                              (Ac = ""));
++                        });
++                      case 2:
++                        return e.a(2);
++                    }
++                }, e);
++              }),
++            ),
+           ),
+-        ),
+           ln.app.on("activate", function () {
+             jc && null !== Tc && Tc.show();
+           });
